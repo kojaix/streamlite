@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "com.streamlite.tv.app-debug-51:/drawable-xhdpi_tv_banner.png.flat",
+        "source": "com.streamlite.tv.app-main-53:/drawable-xhdpi/tv_banner.png"
+    },
+    {
+        "merged": "com.streamlite.tv.app-debug-51:/drawable_app_icon.png.flat",
+        "source": "com.streamlite.tv.app-main-53:/drawable/app_icon.png"
+    }
+]
