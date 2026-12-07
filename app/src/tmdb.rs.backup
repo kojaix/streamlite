@@ -1,0 +1,95 @@
+use reqwest::Client;
+use serde::Deserialize;
+use std::fs;
+use std::path::PathBuf;
+
+const API_URL: &str = "https://api.themoviedb.org/3";
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SearchResult {
+    pub id: u64,
+    pub title: Option<String>,
+    pub name: Option<String>,
+    pub original_title: Option<String>,
+    pub original_name: Option<String>,
+    pub overview: Option<String>,
+    pub release_date: Option<String>,
+    pub first_air_date: Option<String>,
+    pub poster_path: Option<String>,
+    pub backdrop_path: Option<String>,
+    pub vote_average: Option<f32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SearchResponse {
+    results: Vec<SearchResult>,
+}
+
+pub struct TmdbClient {
+    client: Client,
+    token: String,
+}
+
+impl TmdbClient {
+    pub fn new() -> Result<Self, String> {
+        let home = std::env::var("HOME")
+            .map_err(|_| "Não foi possível localizar a pasta pessoal.".to_string())?;
+
+        let token_path = PathBuf::from(home)
+            .join(".config")
+            .join("streamlite")
+            .join("tmdb_token");
+
+        let token = fs::read_to_string(token_path)
+            .map_err(|_| "Não foi possível ler o token do TMDB.".to_string())?
+            .trim()
+            .to_string();
+
+        if token.is_empty() {
+            return Err("O token do TMDB está vazio.".to_string());
+        }
+
+        let client = Client::builder()
+            .user_agent("StreamLite/0.1.0")
+            .build()
+            .map_err(|e| format!("Erro ao criar cliente HTTP: {e}"))?;
+
+        Ok(Self { client, token })
+    }
+
+    async fn search(&self, endpoint: &str, query: &str) -> Result<Vec<SearchResult>, String> {
+        let url = format!("{API_URL}/{endpoint}");
+
+        let response = self
+            .client
+            .get(url)
+            .bearer_auth(&self.token)
+            .query(&[
+                ("query", query),
+                ("language", "pt-BR"),
+                ("include_adult", "false"),
+            ])
+            .send()
+            .await
+            .map_err(|e| format!("Erro de conexão com TMDB: {e}"))?;
+
+        let response = response
+            .error_for_status()
+            .map_err(|e| format!("Erro na resposta do TMDB: {e}"))?;
+
+        let data = response
+            .json::<SearchResponse>()
+            .await
+            .map_err(|e| format!("Erro ao interpretar resposta do TMDB: {e}"))?;
+
+        Ok(data.results)
+    }
+
+    pub async fn search_movies(&self, query: &str) -> Result<Vec<SearchResult>, String> {
+        self.search("search/movie", query).await
+    }
+
+    pub async fn search_tv(&self, query: &str) -> Result<Vec<SearchResult>, String> {
+        self.search("search/tv", query).await
+    }
+}

@@ -1,0 +1,551 @@
+mod image_loader;
+
+use eframe::egui;
+
+#[derive(PartialEq, Clone, Copy)]
+enum Page {
+    Home,
+    Movies,
+    Series,
+    Anime,
+    Favorites,
+    Recent,
+    Settings,
+}
+
+struct StreamLiteApp {
+    page: Page,
+    search: String,
+    images: image_loader::ImageCache,
+}
+
+impl StreamLiteApp {
+    fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+        Self {
+            page: Page::Home,
+            search: String::new(),
+            images: image_loader::ImageCache::default(),
+        }
+    }
+
+    fn page_title(&self) -> &'static str {
+        match self.page {
+            Page::Home => "Início",
+            Page::Movies => "Filmes",
+            Page::Series => "Séries",
+            Page::Anime => "Animes",
+            Page::Favorites => "Favoritos",
+            Page::Recent => "Recentes",
+            Page::Settings => "Configurações",
+        }
+    }
+
+    fn navigation_item(ui: &mut egui::Ui, label: &str, page: Page, current: &mut Page) {
+        let selected = *current == page;
+
+        let button = egui::Button::new(egui::RichText::new(label).size(14.0).color(if selected {
+            egui::Color32::WHITE
+        } else {
+            egui::Color32::from_rgb(160, 160, 175)
+        }))
+        .fill(if selected {
+            egui::Color32::from_rgb(65, 42, 120)
+        } else {
+            egui::Color32::TRANSPARENT
+        })
+        .rounding(8.0);
+
+        if ui.add_sized([ui.available_width(), 38.0], button).clicked() {
+            *current = page;
+        }
+    }
+
+    fn poster_card(ui: &mut egui::Ui, title: &str, subtitle: &str) {
+        ui.vertical(|ui| {
+            ui.set_width(155.0);
+
+            egui::Frame::none()
+                .fill(egui::Color32::from_rgb(39, 39, 53))
+                .rounding(10.0)
+                .show(ui, |ui| {
+                    ui.set_min_size(egui::vec2(155.0, 205.0));
+
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(82.0);
+                        ui.label(
+                            egui::RichText::new("▶")
+                                .size(30.0)
+                                .color(egui::Color32::from_rgb(145, 110, 230)),
+                        );
+                    });
+                });
+
+            ui.add_space(7.0);
+
+            ui.label(egui::RichText::new(title).strong().size(13.0));
+
+            ui.label(
+                egui::RichText::new(subtitle)
+                    .size(11.0)
+                    .color(egui::Color32::GRAY),
+            );
+        });
+    }
+
+    fn poster_image_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        title: &str,
+        subtitle: &str,
+        image_path: &str,
+    ) {
+        ui.vertical(|ui| {
+            ui.set_width(155.0);
+
+            let texture = self.images.load(ui.ctx(), image_path).cloned();
+
+            if let Some(texture) = texture {
+                ui.add(egui::Image::new((texture.id(), egui::vec2(155.0, 205.0))));
+            } else {
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(39, 39, 53))
+                    .rounding(10.0)
+                    .show(ui, |ui| {
+                        ui.set_min_size(egui::vec2(155.0, 205.0));
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(85.0);
+                            ui.label("Imagem indisponível");
+                        });
+                    });
+            }
+
+            ui.add_space(7.0);
+            ui.label(egui::RichText::new(title).strong().size(13.0));
+            ui.label(
+                egui::RichText::new(subtitle)
+                    .size(11.0)
+                    .color(egui::Color32::GRAY),
+            );
+        });
+    }
+
+    fn section_title(ui: &mut egui::Ui, title: &str) {
+        ui.add_space(22.0);
+        ui.label(egui::RichText::new(title).size(19.0).strong());
+        ui.add_space(12.0);
+    }
+
+    fn home_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("SEU UNIVERSO DE ENTRETENIMENTO")
+                .size(11.0)
+                .color(egui::Color32::from_rgb(160, 130, 230)),
+        );
+
+        ui.add_space(12.0);
+
+        // Banner cinematográfico com imagem e elementos da interface
+        let banner_width = ui.available_width();
+        let banner_height = 235.0;
+
+        let texture = self
+            .images
+            .load(ui.ctx(), "assets/backdrops/horizontes_distantes.jpg")
+            .cloned();
+
+        if let Some(texture) = texture {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(banner_width, banner_height),
+                egui::Sense::hover(),
+            );
+
+            // Recorta a imagem proporcionalmente para preencher o banner.
+            let source_aspect = 800.0 / 360.0;
+            let target_aspect = banner_width / banner_height;
+
+            let uv = if source_aspect > target_aspect {
+                let visible_width = target_aspect / source_aspect;
+                let margin = (1.0 - visible_width) / 2.0;
+
+                egui::Rect::from_min_max(egui::pos2(margin, 0.0), egui::pos2(1.0 - margin, 1.0))
+            } else {
+                let visible_height = source_aspect / target_aspect;
+                let margin = (1.0 - visible_height) / 2.0;
+
+                egui::Rect::from_min_max(egui::pos2(0.0, margin), egui::pos2(1.0, 1.0 - margin))
+            };
+
+            // Imagem de fundo.
+            ui.painter()
+                .image(texture.id(), rect, uv, egui::Color32::WHITE);
+
+            // Área escura para melhorar a leitura dos textos.
+            let overlay_rect = egui::Rect::from_min_max(
+                rect.min,
+                egui::pos2(rect.left() + banner_width * 0.62, rect.bottom()),
+            );
+
+            ui.painter().rect_filled(
+                overlay_rect,
+                8.0,
+                egui::Color32::from_rgba_unmultiplied(8, 8, 15, 185),
+            );
+
+            // Textos e botões desenhados pelo próprio aplicativo.
+            ui.allocate_ui_at_rect(rect, |ui| {
+                ui.set_clip_rect(rect);
+                ui.vertical(|ui| {
+                    ui.add_space(27.0);
+
+                    ui.label(
+                        egui::RichText::new("DESTAQUE")
+                            .size(11.0)
+                            .strong()
+                            .color(egui::Color32::from_rgb(190, 150, 255)),
+                    );
+
+                    ui.add_space(9.0);
+
+                    ui.label(
+                        egui::RichText::new("Horizontes Distantes")
+                            .size(27.0)
+                            .strong()
+                            .color(egui::Color32::WHITE),
+                    );
+
+                    ui.add_space(7.0);
+
+                    ui.label(
+                        egui::RichText::new("Uma jornada além dos limites conhecidos.")
+                            .size(13.0)
+                            .color(egui::Color32::from_rgb(225, 225, 235)),
+                    );
+
+                    ui.add_space(18.0);
+
+                    ui.horizontal(|ui| {
+                        let play = egui::Button::new(
+                            egui::RichText::new("▶  Assistir agora").color(egui::Color32::WHITE),
+                        )
+                        .fill(egui::Color32::from_rgb(112, 65, 220))
+                        .rounding(8.0);
+
+                        ui.add(play);
+
+                        let info = egui::Button::new(
+                            egui::RichText::new("ⓘ  Mais informações").color(egui::Color32::WHITE),
+                        )
+                        .fill(egui::Color32::from_rgba_unmultiplied(35, 35, 48, 220))
+                        .rounding(8.0);
+
+                        ui.add(info);
+                    });
+                });
+            });
+        } else {
+            ui.label("Não foi possível carregar o banner.");
+        }
+
+        ui.add_space(8.0);
+
+        // Histórico
+        let history_width = ui.available_width();
+        Self::section_title(ui, "Continue assistindo");
+
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgb(29, 29, 40))
+            .rounding(10.0)
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| {
+                ui.set_min_width((history_width - 32.0).max(0.0));
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("◷")
+                            .size(23.0)
+                            .color(egui::Color32::from_rgb(145, 110, 230)),
+                    );
+
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new("Seu histórico aparecerá aqui")
+                                .strong()
+                                .size(13.0),
+                        );
+
+                        ui.label(
+                            egui::RichText::new(
+                                "Quando você começar a assistir, poderá continuar de onde parou.",
+                            )
+                            .size(11.0)
+                            .color(egui::Color32::GRAY),
+                        );
+                    });
+                });
+            });
+
+        // Conteúdos recentes
+        Self::section_title(ui, "Adicionados recentemente");
+
+        egui::ScrollArea::horizontal()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    self.poster_image_card(
+                        ui,
+                        "Mundos Paralelos",
+                        "2024 • Ficção científica",
+                        "assets/posters/mundos_paralelos.jpg",
+                    );
+
+                    ui.add_space(12.0);
+
+                    self.poster_image_card(
+                        ui,
+                        "A Floresta Encantada",
+                        "2023 • Aventura",
+                        "assets/posters/floresta_encantada.jpg",
+                    );
+
+                    ui.add_space(12.0);
+
+                    self.poster_image_card(
+                        ui,
+                        "O Último Segredo",
+                        "2024 • Suspense",
+                        "assets/posters/ultimo_segredo.jpg",
+                    );
+
+                    ui.add_space(12.0);
+
+                    self.poster_image_card(
+                        ui,
+                        "Almas Guerreiras",
+                        "2023 • Animes",
+                        "assets/posters/almas_guerreiras.jpg",
+                    );
+
+                    ui.add_space(12.0);
+
+                    self.poster_image_card(
+                        ui,
+                        "Robô Amigo",
+                        "2024 • Animação",
+                        "assets/posters/robo_amigo.jpg",
+                    );
+                });
+            });
+
+        ui.add_space(10.0);
+    }
+
+    fn library_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Seus conteúdos organizados em um só lugar.")
+                .color(egui::Color32::GRAY),
+        );
+
+        Self::section_title(ui, "Biblioteca");
+
+        ui.horizontal_wrapped(|ui| {
+            Self::poster_card(ui, "Nenhum conteúdo", "Adicione uma fonte de mídia");
+        });
+    }
+
+    fn settings_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Gerencie o aplicativo e suas fontes de mídia.")
+                .color(egui::Color32::GRAY),
+        );
+
+        Self::section_title(ui, "Fontes de mídia");
+
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgb(32, 32, 43))
+            .rounding(10.0)
+            .inner_margin(egui::Margin::same(18.0))
+            .show(ui, |ui| {
+                ui.label(egui::RichText::new("Nenhuma fonte adicionada").strong());
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Seus computadores, celulares e dispositivos de rede aparecerão aqui.",
+                    )
+                    .color(egui::Color32::GRAY),
+                );
+                ui.add_space(14.0);
+
+                let button = egui::Button::new("＋  Adicionar fonte")
+                    .fill(egui::Color32::from_rgb(100, 65, 185))
+                    .rounding(8.0);
+
+                ui.add(button);
+            });
+
+        Self::section_title(ui, "Aplicativo");
+
+        ui.label("StreamLite");
+        ui.label(
+            egui::RichText::new("Versão 0.1.0")
+                .size(12.0)
+                .color(egui::Color32::GRAY),
+        );
+    }
+}
+
+impl eframe::App for StreamLiteApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let mut style = (*ctx.style()).clone();
+
+        style.visuals.dark_mode = true;
+        style.visuals.panel_fill = egui::Color32::from_rgb(18, 18, 25);
+        style.visuals.window_fill = egui::Color32::from_rgb(24, 24, 33);
+        style.visuals.extreme_bg_color = egui::Color32::from_rgb(13, 13, 19);
+        style.visuals.selection.bg_fill = egui::Color32::from_rgb(105, 70, 190);
+        style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+
+        ctx.set_style(style);
+
+        egui::SidePanel::left("sidebar")
+            .exact_width(190.0)
+            .resizable(false)
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(15, 15, 22))
+                    .inner_margin(egui::Margin {
+                        left: 14.0,
+                        right: 14.0,
+                        top: 22.0,
+                        bottom: 14.0,
+                    }),
+            )
+            .show(ctx, |ui| {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new("◈")
+                                .size(27.0)
+                                .color(egui::Color32::from_rgb(155, 110, 255)),
+                        );
+
+                        ui.label(
+                            egui::RichText::new("StreamLite")
+                                .size(19.0)
+                                .strong()
+                                .color(egui::Color32::WHITE),
+                        );
+                    });
+
+                    ui.add_space(35.0);
+
+                    ui.label(
+                        egui::RichText::new("MENU PRINCIPAL")
+                            .size(10.0)
+                            .color(egui::Color32::GRAY),
+                    );
+
+                    ui.add_space(10.0);
+
+                    Self::navigation_item(ui, "⌂   Início", Page::Home, &mut self.page);
+                    Self::navigation_item(ui, "▣   Filmes", Page::Movies, &mut self.page);
+                    Self::navigation_item(ui, "▤   Séries", Page::Series, &mut self.page);
+                    Self::navigation_item(ui, "◇   Animes", Page::Anime, &mut self.page);
+
+                    ui.add_space(24.0);
+
+                    ui.label(
+                        egui::RichText::new("SUA COLEÇÃO")
+                            .size(10.0)
+                            .color(egui::Color32::GRAY),
+                    );
+
+                    ui.add_space(10.0);
+
+                    Self::navigation_item(ui, "♡   Favoritos", Page::Favorites, &mut self.page);
+                    Self::navigation_item(ui, "◷   Recentes", Page::Recent, &mut self.page);
+
+                    ui.add_space(24.0);
+
+                    ui.label(
+                        egui::RichText::new("SISTEMA")
+                            .size(10.0)
+                            .color(egui::Color32::GRAY),
+                    );
+
+                    ui.add_space(10.0);
+
+                    Self::navigation_item(ui, "⚙   Configurações", Page::Settings, &mut self.page);
+
+                    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                        ui.separator();
+                        ui.label(
+                            egui::RichText::new("STREAMLITE  •  v0.1.0")
+                                .size(9.0)
+                                .color(egui::Color32::GRAY),
+                        );
+                    });
+                });
+            });
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(19, 19, 27))
+                    .inner_margin(egui::Margin::same(25.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading(egui::RichText::new(self.page_title()).size(25.0).strong());
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new("●").color(egui::Color32::from_rgb(90, 190, 130)),
+                        );
+
+                        ui.label(
+                            egui::RichText::new("Rede local")
+                                .size(12.0)
+                                .color(egui::Color32::GRAY),
+                        );
+
+                        ui.add_space(15.0);
+
+                        ui.add_sized(
+                            [210.0, 30.0],
+                            egui::TextEdit::singleline(&mut self.search)
+                                .hint_text("⌕  Buscar conteúdo..."),
+                        );
+                    });
+                });
+
+                ui.separator();
+                ui.add_space(12.0);
+
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| match self.page {
+                        Page::Home => self.home_page(ui),
+                        Page::Movies => self.library_page(ui),
+                        Page::Series => self.library_page(ui),
+                        Page::Anime => self.library_page(ui),
+                        Page::Favorites => self.library_page(ui),
+                        Page::Recent => self.library_page(ui),
+                        Page::Settings => self.settings_page(ui),
+                    });
+            });
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1200.0, 760.0])
+            .with_min_inner_size([850.0, 550.0]),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "StreamLite",
+        options,
+        Box::new(|cc| Box::new(StreamLiteApp::new(cc))),
+    )
+}

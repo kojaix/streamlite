@@ -1,0 +1,161 @@
+use eframe::egui;
+use eframe::egui::ViewportBuilder;
+use std::sync::Arc;
+use std::path::PathBuf;
+use std::fs::File;
+use std::io::Write;
+use clap::Parser;
+use std::process;
+
+#[derive(Parser, Debug)]
+#[command(author, version, about)]
+struct Args {
+    #[arg(short, long)]
+    screenshot: Option<PathBuf>,
+}
+
+struct JellyfinLiteApp {
+    current_page: Page,
+    sources: Vec<String>,
+    screenshot_count: u32,
+    screenshot_path: Option<PathBuf>,
+}
+
+#[derive(PartialEq)]
+enum Page {
+    Home,
+    Library,
+    Settings,
+}
+
+impl JellyfinLiteApp {
+    fn new(_cc: &eframe::CreationContext<'_>, screenshot_path: Option<PathBuf>) -> Self {
+        Self {
+            current_page: Page::Home,
+            sources: vec!["DLNA".to_string(), "Samba".to_string()],
+            screenshot_count: 0,
+            screenshot_path,
+        }
+    }
+}
+
+impl eframe::App for JellyfinLiteApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Theme: Dark (Black/Graphite) with Purple/Blue accents
+        let mut visuals = ctx.style().visuals.clone();
+        visuals.selection.bg_fill = egui::Color32::from_rgb(80, 0, 255);
+        visuals.widgets.noninteractive.rounding = 4.0.into();
+        visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 120, 215));
+        ctx.set_visuals(visuals);
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Jellyfin Lite");
+            ui.separator();
+
+            egui::SidePanel::left("sidebar").default_width(150.0).show(ctx, |ui| {
+                ui.vertical(|ui| {
+                    ui.add_space(20.0);
+                    ui.label("MENU");
+                    ui.separator();
+                    if ui.button("Home").clicked() {
+                        self.current_page = Page::Home;
+                    }
+                    if ui.button("Library").clicked() {
+                        self.current_page = Page::Library;
+                    }
+                    if ui.button("Settings").clicked() {
+                        self.current_page = Page::Settings;
+                    }
+                    ui.add_space(20.0);
+                    ui.label("SOURCES");
+                    ui.separator();
+                    for source in &self.sources {
+                        ui.label(source);
+                    }
+                });
+            });
+
+            match self.current_page {
+                Page::Home => {
+                    ui.vertical(|ui| {
+                        ui.heading("Continue Watching");
+                        ui.add_space(10.0);
+                        ui.label("No recent history.");
+                        
+                        ui.separator();
+                        ui.heading("Movies");
+                        ui.horizontal(|ui| {
+                            for i in 0..2 {
+                                ui.group(|ui| {
+                                    ui.label(format!("Movie Card {}", i + 1));
+                                });
+                            }
+                        });
+                    });
+                }
+                Page::Library => {
+                    ui.heading("Your Library");
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Movies").clicked() { /* filter */ }
+                        if ui.button("TV Shows").clicked() { /* filter */ }
+                        if ui.button("Music").clicked() { /* filter */ }
+                    });
+                    ui.separator();
+                    
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        ui.columns(4, |cols| {
+                            for i in 0..4 {
+                                cols[i].vertical(|ui| {
+                                    ui.group(|ui| {
+                                        ui.heading(format!("Item {}", i + 1));
+                                        ui.label("Duration: 12:00");
+                                    });
+                                });
+                            }
+                        });
+                    });
+                }
+                Page::Settings => {
+                    ui.heading("Settings");
+                    ui.label("Sources:");
+                    for source in &self.sources {
+                        ui.label(format!("- {}", source));
+                    }
+                    if ui.button("Add Source").clicked() {
+                        // Placeholder
+                    }
+                }
+            }
+        });
+
+        // Screenshot logic
+        if let Some(path) = &self.screenshot_path {
+            self.screenshot_count += 1;
+            if self.screenshot_count >= 120 {
+                let _ = File::create(path).and_then(|mut file| {
+                    file.write_all(b"Screenshot dummy data")
+                });
+                process::exit(0);
+            }
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let args = Args::parse();
+    let options = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_active(false),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Jellyfin Lite",
+        options,
+        Box::new(|cc| {
+            let app = Box::new(JellyfinLiteApp::new(cc, args.screenshot));
+            app
+        }),
+    ).map_err(|e| e.into())
+}

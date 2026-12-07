@@ -1,0 +1,70 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DetectedType {
+    Unclassified,
+    Movie,
+    Series,
+    Anime,
+}
+
+#[derive(Debug, Clone)]
+pub struct MediaFile {
+    pub title: String,
+    pub path: PathBuf,
+    pub media_type: DetectedType,
+}
+
+fn is_video(path: &Path) -> bool {
+    let extensions = ["mkv", "mp4", "avi", "mov", "webm", "m4v", "mpg", "mpeg"];
+
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| extensions.contains(&ext.to_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn scan_directory(directory: &Path, results: &mut Vec<MediaFile>) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+
+        if path.is_dir() {
+            scan_directory(&path, results);
+        } else if is_video(&path) {
+            let title = path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("Vídeo desconhecido")
+                .to_string();
+
+            results.push(MediaFile {
+                title,
+                path,
+                media_type: DetectedType::Unclassified,
+            });
+        }
+    }
+}
+
+pub fn scan_sources(sources: &[crate::sources::MediaSource]) -> Vec<MediaFile> {
+    let mut results = Vec::new();
+
+    for source in sources {
+        if !source.enabled {
+            continue;
+        }
+
+        let path = PathBuf::from(&source.path);
+
+        if path.exists() && path.is_dir() {
+            scan_directory(&path, &mut results);
+        }
+    }
+
+    results
+}
